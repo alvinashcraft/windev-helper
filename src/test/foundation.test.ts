@@ -10,6 +10,7 @@ import { WinUIProjectManager } from '../projectManager';
 import { PackageManager } from '../packageManager';
 import { BuildManager } from '../buildManager';
 import { DebugConfigurationProvider } from '../debugConfigurationProvider';
+import { evaluateInstalledSdks } from '../templateManager';
 
 class FakeCli extends WinAppCli {
     public result: CliResult = { stdout: '', stderr: '' };
@@ -42,6 +43,14 @@ suite('Release foundation', () => {
     });
 
     suite('CLI capability checks', () => {
+        test('requires an installed stable .NET SDK at or above 10.0.100', () => {
+            const check = (...versions: string[]) => evaluateInstalledSdks(
+                versions.map(v => `${v} [C:\\Program Files\\dotnet\\sdk]`).join('\r\n')).ok;
+            assert.strictEqual(check('8.0.428', '9.0.321', '10.0.99', '11.0.100-preview.1'), false);
+            assert.strictEqual(check('9.0.321', '10.0.100'), true);
+            assert.strictEqual(check('11.0.100'), true);
+        });
+
         test('probes the configured executable without a workspace and caches its version', async () => {
             const nodePath = cp.execFileSync('node', ['-p', 'process.execPath'], { encoding: 'utf8' }).trim();
             const nodeVersion = cp.execFileSync(nodePath, ['--version'], { encoding: 'utf8' }).trim();
@@ -142,12 +151,12 @@ suite('Release foundation', () => {
         test('uses the selected project directory and preserves publishing options', async () => {
             const projectPath = path.join(os.tmpdir(), 'Store App');
             await cli.storePublish({
-                projectPath, inputFile: 'App.msixupload', appId: '9NTEST',
+                projectPath, inputDirectory: 'Store Packages', appId: '9NTEST',
                 flightId: 'beta', noCommit: true, rolloutPercentage: 10
             });
             assert.deepStrictEqual(cli.calls[0], {
                 command: 'store',
-                args: ['publish', projectPath, '--inputFile', 'App.msixupload', '--appId', '9NTEST',
+                args: ['publish', projectPath, '--inputDirectory', 'Store Packages', '--appId', '9NTEST',
                     '--flightId', 'beta', '--noCommit', '--packageRolloutPercentage', '10'],
                 cwd: projectPath
             });

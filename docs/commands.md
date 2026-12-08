@@ -225,7 +225,7 @@ Runs a diagnostic check of your local Windows development toolchain and reports 
 
 **Checks:**
 
-- **.NET SDK** — verifies a stable version >= 8.0.100 is installed
+- **.NET SDK** — verifies a stable version >= 10.0.100 is installed
 - **WinApp CLI** — verifies the configured CLI is >= 0.7.0; recommends 0.8.0 for Sandbox and DevTools features
 - **WinUI templates** — reports installation status without failing when official templates can be installed on demand by `winapp new`
 - **Developer Mode** — verifies Windows Developer Mode is enabled (Windows only)

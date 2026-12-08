@@ -314,7 +314,8 @@ msstore publish <pathOrUrl> [options]
 
 | Option | Description |
 | ------ | ----------- |
-| `-i, --inputFile` | Path to existing .msix or .msixupload file |
+| `-i, --inputDirectory` | Directory containing the packages to submit |
+| `--replacePackages` | Remove every existing package from the submission (v0.4.5+); omit to use automatic supersedence |
 | `-id, --appId` | Application ID (if not initialized) |
 | `-nc, --noCommit` | Keep submission in draft state |
 | `-f, --flightId` | Publish to a specific flight |
@@ -327,7 +328,7 @@ msstore publish <pathOrUrl> [options]
 msstore publish ./my-app
 
 # Publish existing package
-msstore publish ./my-app --inputFile ./packages/MyApp.msixupload
+msstore publish ./my-app --inputDirectory ./packages
 
 # Publish as draft
 msstore publish ./my-app --noCommit
@@ -461,7 +462,7 @@ dotnet publish -c Release
 msstore publish ./my-app
 
 # Or publish from existing package
-msstore publish ./my-app --inputFile ./artifacts/MyApp.msixupload
+msstore publish ./my-app --inputDirectory ./artifacts
 ```
 
 ### Workflow 4: Gradual Rollout

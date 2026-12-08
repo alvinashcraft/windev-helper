@@ -16,6 +16,19 @@ type TemplateSource = 'official' | 'community';
 
 type ItemCategory = 'page' | 'window' | 'dialog' | 'control' | 'resourceDictionary';
 
+const minimumSdk = { major: 10, minor: 0, patch: 100 };
+
+/** Evaluates stable SDKs in the output of `dotnet --list-sdks`. */
+export function evaluateInstalledSdks(output: string): { ok: boolean; detail: string } {
+    const versions = output.split(/\r?\n/)
+        .map(line => /^(\d+)\.(\d+)\.(\d+)\s/.exec(line.trim()))
+        .filter((match): match is RegExpExecArray => match !== null);
+    const ok = versions.some(([, major, minor, patch]) =>
+        Number(major) > minimumSdk.major || (Number(major) === minimumSdk.major &&
+            (Number(minor) > minimumSdk.minor || (Number(minor) === minimumSdk.minor && Number(patch) >= minimumSdk.patch))));
+    return { ok, detail: versions.map(match => match[0].trim()).join(', ') || 'no stable SDKs reported by `dotnet --list-sdks`' };
+}
+
 /**
  * Manages WinUI project and item templates
  */
@@ -1071,7 +1084,7 @@ public partial class ${viewModelName} : BaseViewModel
 
     /**
      * Verifies the Windows app development prerequisites that the
-     * `win-dev-skills` `winui-setup` skill installs: the .NET SDK (>= 8),
+     * `win-dev-skills` `winui-setup` skill installs: the .NET SDK,
      * the WinApp CLI (>= 0.7), the official WinUI 3 `dotnet new` templates,
      * and Windows Developer Mode. All checks are read-only — nothing is
      * installed or modified. Results, with the exact remediation command for
@@ -1103,10 +1116,9 @@ public partial class ${viewModelName} : BaseViewModel
 
         const results: { ok: boolean; label: string }[] = [];
 
-        // .NET SDK >= 8
         const dotnet = await this.checkDotnetSdk();
         results.push({ ok: dotnet.ok, label: '.NET SDK' });
-        channel.appendLine(`${dotnet.ok ? '[ OK ]' : '[MISS]'} .NET SDK (>= 8.0.100): ${dotnet.detail}`);
+        channel.appendLine(`${dotnet.ok ? '[ OK ]' : '[MISS]'} .NET SDK (stable >= ${minimumSdk.major}.${minimumSdk.minor}.${minimumSdk.patch}): ${dotnet.detail}`);
         if (!dotnet.ok) {
             channel.appendLine('       Fix: winget install --id Microsoft.DotNet.SDK.10 --exact');
         }
@@ -1156,21 +1168,12 @@ public partial class ${viewModelName} : BaseViewModel
     }
 
     /**
-     * Checks for a .NET SDK of major version 8 or newer via `dotnet --list-sdks`.
+     * Checks the installed development SDKs without changing project targeting.
      */
     private async checkDotnetSdk(): Promise<{ ok: boolean; detail: string }> {
         try {
             const output = await this.executeCommand('dotnet --list-sdks', undefined, true);
-            const versions = output
-                .split(/\r?\n/)
-                .map(line => /^(\d+)\.(\d+)\.(\d+)\s/.exec(line.trim()))
-                .filter((m): m is RegExpExecArray => m !== null)
-                .map(m => ({ major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]) }));
-            if (versions.length === 0) {
-                return { ok: false, detail: 'no SDKs reported by `dotnet --list-sdks`' };
-            }
-            const ok = versions.some(v => v.major > 8 || (v.major === 8 && (v.minor > 0 || v.patch >= 100)));
-            return { ok, detail: versions.map(v => `${v.major}.${v.minor}.${v.patch}`).join(', ') };
+            return evaluateInstalledSdks(output);
         } catch {
             return { ok: false, detail: '`dotnet` not found on PATH' };
         }

@@ -337,12 +337,15 @@ winapp store package ./my-app --arch x64,arm64
 
 1. Run **WinDev: Publish to Microsoft Store**
 2. Optionally enter an App ID (if not previously initialized)
-3. Choose a project build or existing package, and production or a package flight (enter its ID)
+3. Choose a project build or a directory containing only the packages you want to submit, then select production or a package flight (enter its ID)
 4. Choose release type:
    - **Full release** - 100% rollout
    - **Gradual rollout** - Specify percentage
    - **Draft only** - Don't commit submission
-5. Confirm the app, package/project, destination, and release mode in the final modal prompt
+5. Leave package handling at **Use Store CLI default** unless the new packages should replace every existing package in this submission.
+6. Confirm the app, package directory/project, destination, release mode, and any removal warning.
+
+With [Microsoft Store Developer CLI v0.4.5](https://github.com/microsoft/msstore-cli/releases/tag/v0.4.5), the default removes superseded packages when incoming versions and device/OS coverage allow it. It keeps existing packages when targets are unknown or still needed. **Replace all existing packages** bypasses that protection, including for device families not covered by the upload. Use **Draft only** to review the resulting package set before committing. Only replace-all requires v0.4.5+: check the wrapped CLI with `winapp store -- --version`, not `msstore --version`.
 
 Cancelling the App ID prompt stops the command; submitting an empty value continues without an explicit App ID. Gradual rollout requires a whole percentage from 1 to 100.
 

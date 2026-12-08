@@ -6,14 +6,14 @@ This guide will walk you through setting up your development environment and cre
 
 Before you begin, ensure you have the following installed:
 
-### 1. .NET 8 SDK
+### 1. .NET 10 SDK or later
 
-Download and install the .NET 8 SDK from [dotnet.microsoft.com](https://dotnet.microsoft.com/download).
+Install the latest servicing update for the [.NET 10 LTS SDK](https://dotnet.microsoft.com/download) or a newer stable SDK. The minimum is 10.0.100. This development tool requirement does not change your project's target framework.
 
 Verify installation:
 
 ```bash
-dotnet --version
+dotnet --list-sdks
 ```
 
 ### 2. Visual Studio Code
