@@ -65,7 +65,7 @@ Sandbox, DevTools, and app/UI execution commands are Windows-only; the extension
 - **Microsoft Store publishing** - Publish directly to the Microsoft Store from VS Code
 - Check submission status and manage Store apps
 - Initialize Store identity, package multiple architectures, view details, and poll submissions with cancellation
-- Submit existing packages to production or a flight, with a final confirmation and certificate-based authentication
+- Submit a package directory to production or a flight. Use the Store CLI's default package handling or explicitly replace all existing packages (msstore v0.4.5+), with a final confirmation.
 - Embed sparse package identity into executables or side-by-side manifests
 - Create external catalogs for asset management
 
@@ -134,7 +134,7 @@ WinDev Helper does not declare Marketplace-specific extension dependencies, so i
 
 ### Required Tools
 
-- **.NET 8 SDK** or later - [Download](https://dotnet.microsoft.com/download)
+- **Stable .NET 10 SDK (10.0.100) or later** for WinUI development. Install the latest servicing update from the [.NET SDK downloads](https://dotnet.microsoft.com/download).
 - **Windows App SDK** - Automatically referenced in WinUI projects
 - **Windows App Development CLI (winapp)** - [Learn more](https://github.com/microsoft/WinAppCli)
 - **WinUI Templates** - Install with `WinUI: Install WinUI Templates`, or directly:
@@ -153,8 +153,8 @@ WinDev Helper does not declare Marketplace-specific extension dependencies, so i
 ### 1. Install Prerequisites
 
 ```bash
-# Install .NET 8 SDK (if not already installed)
-winget install Microsoft.DotNet.SDK.8
+# Install the .NET 10 LTS SDK (if no supported SDK is installed)
+winget install --id Microsoft.DotNet.SDK.10 --exact
 
 # Install WinUI Templates (pick one)
 dotnet new install Microsoft.WindowsAppSDK.WinUI.CSharp.Templates

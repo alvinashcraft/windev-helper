@@ -5,6 +5,13 @@ All notable changes to the WinDev Helper extension will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.7.0] - 2026-12-08
+
+- **Store publishing:** Optionally replace all packages in a production or flight submission with Microsoft Store Developer CLI v0.4.5+. The default remains the CLI's own package selection; v0.4.5 now removes packages it can determine are superseded. Replace-all warns before submission and checks the version invoked by `winapp store`.
+- **Existing Store packages:** Select the directory containing the intended uploads. The previous file picker passed `--inputFile`, which the Store CLI does not accept.
+- **Maintenance:** Updated npm development tools and the native XAML preview host's Windows App SDK 1.8 and Windows SDK BuildTools 26100 servicing packages. The minimum VS Code version and .NET target are unchanged.
+- **Development prerequisites:** The environment check now requires a stable .NET SDK 10.0.100 or later. .NET 8 and 9 are out of support. This does not block extension activation, retarget projects, or require a separate runtime for the bundled preview host.
+
 ## [4.6.0] - 2026-11-10
 
 ### Added

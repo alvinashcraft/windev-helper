@@ -233,32 +233,46 @@ suite('Release 4.4 workflows', () => {
         });
     }
 
-    test('submits an existing package to a flight only after explicit confirmation', async () => {
+    test('replaces packages from the selected directory in a flight draft after explicit confirmation', async () => {
+        cli.output = '0.4.5.3+595c787574';
         mock.method(vscode.window, 'showInputBox', async (options: vscode.InputBoxOptions) =>
             options.prompt?.includes('flight') ? 'flight-1' : '9NTEST');
         let picks = 0;
         mock.method(vscode.window, 'showQuickPick', async () =>
-            ['Use existing package', 'Package flight', 'Draft only (don\'t commit)'][picks++]);
-        mock.method(vscode.window, 'showOpenDialog', async () => [vscode.Uri.file(path.join(directory, 'App.msixupload'))]);
+            ['Use existing package directory', 'Package flight', 'Draft only (don\'t commit)',
+                'Replace all existing packages (Store CLI 0.4.5+)'][picks++]);
+        const packages = vscode.Uri.file(path.join(directory, 'Store Packages'));
+        mock.method(vscode.window, 'showOpenDialog', async () => [packages]);
         const confirmation = mock.method(vscode.window, 'showWarningMessage', async () => 'Submit');
         const manager = new PackageManager(cli);
         try {
             await manager.publishToStore(vscode.Uri.file(path.join(directory, 'App.csproj')));
-            const args = cli.calls.find(call => call.command === 'store')!.args;
-            assert.ok(args.includes('--inputFile'));
+            assert.deepStrictEqual(cli.calls[0]?.args, ['--', '--version']);
+            const args = cli.calls[1]!.args;
+            assert.strictEqual(args[args.indexOf('--inputDirectory') + 1], packages.fsPath);
+            assert.ok(args.includes('--replacePackages'));
             assert.strictEqual(args[args.indexOf('--flightId') + 1], 'flight-1');
             assert.ok(args.includes('--noCommit'));
             assert.ok(confirmation.mock.calls[0]?.arguments[0]?.includes('draft only'));
+            assert.ok(confirmation.mock.calls[0]?.arguments[0]?.includes('Remove ALL existing packages'));
         } finally {
             manager.dispose();
         }
+    });
+
+    test('never publishes a replacement on an older or unrecognized Store CLI', async () => {
+        for (const version of ['0.4.4.3+4fa163e6db', 'unknown']) {
+            cli.output = version;
+            await assert.rejects(cli.storePublish({ projectPath: directory, replacePackages: true }), /0\.4\.5 or later/);
+        }
+        assert.ok(cli.calls.every(call => call.command === 'store' && call.args.join(' ') === '-- --version'));
     });
 
     test('cancelling the final submission confirmation never calls the CLI', async () => {
         mock.method(vscode.window, 'showInputBox', async () => '');
         let picks = 0;
         mock.method(vscode.window, 'showQuickPick', async () =>
-            ['Build project package', 'Production', 'Full release (100%)'][picks++]);
+            ['Build project package', 'Production', 'Full release (100%)', 'Replace all existing packages (Store CLI 0.4.5+)'][picks++]);
         mock.method(vscode.window, 'showWarningMessage', async () => undefined);
         const manager = new PackageManager(cli);
         try {

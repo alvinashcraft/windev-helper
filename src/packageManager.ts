@@ -757,17 +757,17 @@ export class PackageManager {
         });
         if (appId === undefined) { return; }
 
-        const source = await vscode.window.showQuickPick(['Build project package', 'Use existing package'],
+        const source = await vscode.window.showQuickPick(['Build project package', 'Use existing package directory'],
             { placeHolder: 'Choose the Store submission source' });
         if (!source) { return; }
-        let inputFile: string | undefined;
-        if (source === 'Use existing package') {
-            const files = await vscode.window.showOpenDialog({
-                canSelectMany: false, filters: { 'Store packages': ['msix', 'msixbundle', 'msixupload', 'appxupload'] },
-                title: 'Select the package to submit'
+        let inputDirectory: string | undefined;
+        if (source === 'Use existing package directory') {
+            const folders = await vscode.window.showOpenDialog({
+                canSelectMany: false, canSelectFiles: false, canSelectFolders: true,
+                title: 'Select a directory containing only the packages to submit'
             });
-            if (!files?.[0]) { return; }
-            inputFile = files[0].fsPath;
+            if (!folders?.[0]) { return; }
+            inputDirectory = folders[0].fsPath;
         }
         const destination = await vscode.window.showQuickPick(['Production', 'Package flight'],
             { placeHolder: 'Select the Store destination' });
@@ -807,8 +807,14 @@ export class PackageManager {
             noCommit = true;
         }
 
+        const replaceAll = 'Replace all existing packages (Store CLI 0.4.5+)';
+        const packagePolicy = await vscode.window.showQuickPick(['Use Store CLI default', replaceAll],
+            { placeHolder: 'How should this submission handle existing packages?' });
+        if (!packagePolicy) { return; }
+        const replacePackages = packagePolicy === replaceAll;
         const confirmed = await vscode.window.showWarningMessage(
-            `Submit ${inputFile ?? projectPath} to ${flightId ? `flight ${flightId}` : 'production'} ` +
+            (replacePackages ? 'Remove ALL existing packages from this submission, including packages for other devices? ' : '') +
+            `Submit ${inputDirectory ?? projectPath} to ${flightId ? `flight ${flightId}` : 'production'} ` +
             `(${appId || 'project-associated app'}), ${noCommit ? 'draft only' : `${rolloutPercentage ?? 100}% rollout`}?`,
             { modal: true }, 'Submit');
         if (confirmed !== 'Submit') { return; }
@@ -822,7 +828,8 @@ export class PackageManager {
                 await this.winAppCli.storePublish({
                     projectPath,
                     ...(appId && { appId }),
-                    ...(inputFile && { inputFile }),
+                    ...(inputDirectory && { inputDirectory }),
+                    replacePackages,
                     ...(flightId && { flightId }),
                     noCommit,
                     ...(rolloutPercentage !== undefined && { rolloutPercentage })

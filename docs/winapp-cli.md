@@ -491,7 +491,8 @@ winapp store publish <project-path> [options]
 
 | Option | Description |
 |--------|-------------|
-| `--inputFile` | Path to `.msix` or `.msixupload` file |
+| `--inputDirectory` | Directory containing the packages to submit |
+| `--replacePackages` | Remove all existing packages in this submission (Store Developer CLI v0.4.5+ only) |
 | `--appId` | Application ID (if not initialized) |
 | `--noCommit` | Keep submission in draft state |
 | `--flightId` | Publish to a specific flight |

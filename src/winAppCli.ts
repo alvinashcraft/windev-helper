@@ -889,8 +889,18 @@ export class WinAppCli {
         if (options.projectPath) {
             args.push(options.projectPath);
         }
-        if (options.inputFile) {
-            args.push('--inputFile', options.inputFile);
+        if (options.inputDirectory) {
+            args.push('--inputDirectory', options.inputDirectory);
+        }
+        if (options.replacePackages) {
+            // Probe the wrapped Store binary, not winapp or a standalone msstore on PATH.
+            const output = await this.execute('store', ['--', '--version'], options.projectPath);
+            const version = /^v?(\d+)\.(\d+)\.(\d+)(?:\.\d+)?(?:\+[\w.-]+)?\s*$/m.exec(output);
+            if (!version || !(Number(version[1]) > 0 || Number(version[2]) > 4 ||
+                (Number(version[2]) === 4 && Number(version[3]) >= 5))) {
+                throw new Error('Replacing all packages requires Microsoft Store Developer CLI 0.4.5 or later through winapp store. No submission was created.');
+            }
+            args.push('--replacePackages');
         }
         if (options.appId) {
             args.push('--appId', options.appId);
@@ -1481,7 +1491,8 @@ export interface StoreConfigureOptions {
 
 export interface StorePublishOptions {
     projectPath?: string;
-    inputFile?: string;
+    inputDirectory?: string;
+    replacePackages?: boolean;
     appId?: string;
     flightId?: string;
     noCommit?: boolean;
