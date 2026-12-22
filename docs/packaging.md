@@ -26,9 +26,12 @@ MSIX is the modern Windows app package format that provides:
 
 1. Build your project in Release mode
 2. Open Command Palette (`Ctrl+Shift+P`)
-3. Run **WinUI: Create MSIX Package**
+3. Run **WinDev: Create MSIX Package** and choose project or layout mode
 4. Select the output location
-5. The package is created
+5. With winapp 0.9+, optionally enter `Major.Minor.Build.Revision` (each part 0-65535). Leave it blank for the manifest version or press Escape to cancel.
+6. Complete the build or folder prompts and optionally sign the package
+
+The version applies to this invocation only, including every slice of a bundle. **WinDev: Create Sparse MSIX Package** offers the same override. Neither command changes the source manifest.
 
 ### Using the CLI
 
@@ -37,7 +40,7 @@ MSIX is the modern Windows app package format that provides:
 dotnet publish -c Release -r win-x64
 
 # Create MSIX package
-winapp package -i ./bin/x64/Release/publish -o ./dist/MyApp.msix -m ./Package.appxmanifest
+winapp package ./bin/x64/Release/publish --output ./dist/MyApp.msix --manifest ./Package.appxmanifest
 ```
 
 ### Publishing Options

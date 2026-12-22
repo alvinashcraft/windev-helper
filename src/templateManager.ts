@@ -1126,7 +1126,7 @@ public partial class ${viewModelName} : BaseViewModel
         // WinApp CLI >= 0.7
         const winapp = await this.checkWinAppCliVersion();
         results.push({ ok: winapp.ok, label: 'WinApp CLI' });
-        channel.appendLine(`${winapp.ok ? '[ OK ]' : '[MISS]'} WinApp CLI (>= 0.7.0; 0.8.0 recommended for Sandbox/DevTools): ${winapp.detail}`);
+        channel.appendLine(`${winapp.ok ? '[ OK ]' : '[MISS]'} WinApp CLI (>= 0.7.0; 0.9.0 recommended for search, packaging and UI automation): ${winapp.detail}`);
         if (!winapp.ok) {
             channel.appendLine('       Fix: winget install --id Microsoft.WinAppCli (or winget upgrade --id Microsoft.WinAppCli if already installed)');
         }

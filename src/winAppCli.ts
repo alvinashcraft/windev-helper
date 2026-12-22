@@ -14,6 +14,23 @@ export type RestoreTarget =
     | { kind: 'dotnet'; projectFile: string; workingDir: string }
     | { kind: 'winapp'; workingDir: string | undefined };
 
+export type ClickModifier = 'ctrl' | 'shift' | 'alt';
+
+export interface RecordingOptions {
+    audio?: boolean;
+    padding?: number;
+    background?: string;
+}
+
+/** A blank override keeps the manifest version; winapp requires four unsigned 16-bit numbers otherwise. */
+export function validatePackageVersion(input: string): string | undefined {
+    const version = input.trim();
+    if (version && (!/^\d+(\.\d+){3}$/.test(version) || version.split('.').some(part => Number(part) > 65535))) {
+        return 'Enter four numbers from 0 to 65535, such as 1.2.3.4, or leave blank.';
+    }
+    return undefined;
+}
+
 /** Selects the restore tool without requiring a winapp.yaml for .NET projects. */
 export function resolveRestoreTarget(
     projectPath: string | undefined,
@@ -186,6 +203,13 @@ export class WinAppCli {
         }
         return v.major > major || (v.major === major &&
             (v.minor > minor || (v.minor === minor && v.patch >= patch)));
+    }
+
+    /** Rejects unsupported options rather than silently ignoring the user's selection. */
+    public async requireV090(): Promise<void> {
+        if (!await this.supportsVersion(0, 9)) {
+            throw new Error('This operation requires winapp CLI v0.9.0 or newer (version must be detectable).');
+        }
     }
 
     /**
@@ -485,69 +509,35 @@ export class WinAppCli {
      * Create MSIX packages from directories
      */
     public async package(options: PackageOptions): Promise<void> {
-        try {
-            const args: string[] = [];
-            // Input paths are positional arguments (required). Multiple layout
-            // folders produce an MSIX bundle; one manifest path produces a
-            // sparse identity-only package.
-            const inputPaths = options.inputPaths && options.inputPaths.length > 0
-                ? options.inputPaths
-                : options.inputDirs && options.inputDirs.length > 0
-                    ? options.inputDirs
-                : (options.inputDir ? [options.inputDir] : []);
-            for (const inputPath of inputPaths) {
-                args.push(inputPath);
-            }
-            // Use long-form options as per CLI spec
-            if (options.outputPath) {
-                args.push('--output', options.outputPath);
-            }
-            if (options.manifestPath) {
-                args.push('--manifest', options.manifestPath);
-            }
-            if (options.certPath) {
-                args.push('--cert', options.certPath);
-            }
-            if (options.certPassword) {
-                args.push('--cert-password', options.certPassword);
-            }
-            if (options.generateCert) {
-                args.push('--generate-cert');
-            }
-            if (options.installCert) {
-                args.push('--install-cert');
-            }
-            if (options.selfContained) {
-                args.push('--self-contained');
-            }
-            if (options.noSign) {
-                args.push('--no-sign');
-            }
-            if (options.configuration) {
-                args.push('--configuration', options.configuration);
-            }
-            if (options.architecture) {
-                args.push('--arch', options.architecture);
-            }
-            if (options.framework) {
-                args.push('--framework', options.framework);
-            }
-            if (options.noBuild) {
-                args.push('--no-build');
-            }
-            if (options.noRestore) {
-                args.push('--no-restore');
-            }
-            for (const property of options.properties ?? []) {
-                args.push('--property', property);
-            }
-
-            const command = await this.supportsV070Features() ? 'pack' : 'package';
-            await this.execute(command, args);
-            vscode.window.showInformationMessage('MSIX package created successfully.');
-        } catch (error) {
-            vscode.window.showErrorMessage(`Failed to create MSIX package: ${error}`);
+        const inputPaths = options.inputPaths?.length ? options.inputPaths
+            : options.inputDirs?.length ? options.inputDirs
+                : options.inputDir ? [options.inputDir] : [];
+        const args = [...inputPaths];
+        if (options.outputPath) { args.push('--output', options.outputPath); }
+        if (options.manifestPath) { args.push('--manifest', options.manifestPath); }
+        if (options.version?.trim()) {
+            await this.requireV090();
+            const error = validatePackageVersion(options.version);
+            if (error) { throw new Error(error); }
+            args.push('--version', options.version.trim());
         }
+        if (options.certPath) { args.push('--cert', options.certPath); }
+        if (options.certPassword) { args.push('--cert-password', options.certPassword); }
+        if (options.generateCert) { args.push('--generate-cert'); }
+        if (options.installCert) { args.push('--install-cert'); }
+        if (options.selfContained) { args.push('--self-contained'); }
+        if (options.noSign) { args.push('--no-sign'); }
+        if (options.configuration) { args.push('--configuration', options.configuration); }
+        if (options.architecture) { args.push('--arch', options.architecture); }
+        if (options.framework) { args.push('--framework', options.framework); }
+        if (options.noBuild) { args.push('--no-build'); }
+        if (options.noRestore) { args.push('--no-restore'); }
+        for (const property of options.properties ?? []) {
+            args.push('--property', property);
+        }
+
+        const command = await this.supportsV070Features() ? 'pack' : 'package';
+        await this.execute(command, args);
     }
 
     /**
@@ -698,6 +688,12 @@ export class WinAppCli {
         } catch (error) {
             vscode.window.showErrorMessage(`Failed to sign with Azure Trusted Signing: ${error}`);
         }
+    }
+
+    /** Searches samples and public Learn documentation using only the submitted question. */
+    public async ask(question: string): Promise<CliResult> {
+        await this.requireV090();
+        return this.executeWithResult('ask', [question.trim()], os.tmpdir());
     }
 
     /**
@@ -1135,6 +1131,16 @@ export class WinAppCli {
         return this.execute('devtools', args, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.tmpdir());
     }
 
+    /** Searches an already-enabled WinUI or Reactor tree, optionally reporting live property values. */
+    public async devToolsSearch(app: string, target: ExecutionTarget, query: string, fields: string): Promise<string> {
+        await this.requireV080Windows();
+        await this.requireV090();
+        const args = ['search', query, '-a', app];
+        if (fields) { args.push('--fields', fields); }
+        args.push(...await this.executionTargetArgs(target));
+        return this.execute('devtools', args, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.tmpdir());
+    }
+
     /**
      * Unregister a sideloaded dev package (v0.3.0+)
      * Cleanup counterpart to `winapp run`.
@@ -1254,7 +1260,12 @@ export class WinAppCli {
             if (focus) {
                 args.push('--focus');
             }
-            await this.execute('ui', [...args, ...await this.executionTargetArgs(target)]);
+            const { stderr } = await this.executeWithResult('ui', [...args, ...await this.executionTargetArgs(target)]);
+            const warning = stderr.split(/\r?\n/).find(line => /entirely black/i.test(line));
+            if (warning) {
+                void vscode.window.showWarningMessage(`Screenshot saved to ${outputPath}. ${warning.trim()}`);
+                return;
+            }
             vscode.window.showInformationMessage(`Screenshot saved to ${outputPath}`);
         } catch (error) {
             vscode.window.showErrorMessage(`Failed to take screenshot: ${error}`);
@@ -1322,11 +1333,17 @@ export class WinAppCli {
      * @param selector Semantic slug or text selector
      * @param appName Optional app name filter
      */
-    public async uiClick(selector: string, appName?: string, target: ExecutionTarget = 'host'): Promise<string> {
+    public async uiClick(
+        selector: string, appName?: string, target: ExecutionTarget = 'host', modifiers: readonly ClickModifier[] = []
+    ): Promise<string> {
         try {
             const args: string[] = ['click', selector];
             if (appName) {
                 args.push('-a', appName);
+            }
+            if (modifiers.length) {
+                await this.requireV090();
+                args.push('--modifiers', modifiers.join(','));
             }
             return await this.execute('ui', [...args, ...await this.executionTargetArgs(target)]);
         } catch (error) {
@@ -1360,15 +1377,19 @@ export class WinAppCli {
      * @param durationSeconds Positive recording duration in seconds
      * @param outputPath Destination MP4 file path
      */
-    public async uiRecord(appName: string, durationSeconds: number, outputPath: string, target: ExecutionTarget = 'host'): Promise<void> {
+    public async uiRecord(
+        appName: string, durationSeconds: number, outputPath: string, target: ExecutionTarget = 'host',
+        options: RecordingOptions = {}
+    ): Promise<void> {
         try {
-            await this.execute('ui', [
-                'record',
-                '-a', appName,
-                '--duration-sec', durationSeconds.toString(),
-                '--output', outputPath,
-                ...await this.executionTargetArgs(target)
-            ]);
+            const args = ['record', '-a', appName, '--duration-sec', durationSeconds.toString(), '--output', outputPath];
+            if (options.audio || options.padding !== undefined || options.background) {
+                await this.requireV090();
+                if (options.audio) { args.push('--audio', target === 'sandbox' ? 'system' : 'app'); }
+                if (options.padding !== undefined) { args.push('--padding', options.padding.toString()); }
+                if (options.background) { args.push('--background', options.background); }
+            }
+            await this.execute('ui', [...args, ...await this.executionTargetArgs(target)]);
             vscode.window.showInformationMessage(`Recording saved to ${outputPath}`);
         } catch (error) {
             vscode.window.showErrorMessage(`Failed to record UI session: ${error}`);
@@ -1411,6 +1432,8 @@ export interface PackageOptions {
     inputPaths?: string[];
     outputPath?: string;
     manifestPath?: string;
+    /** One-run MSIX version override, without modifying the source manifest (v0.9.0+). */
+    version?: string;
     certPath?: string;
     certPassword?: string;
     generateCert?: boolean;

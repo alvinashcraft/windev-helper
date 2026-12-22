@@ -5,6 +5,14 @@ All notable changes to the WinDev Helper extension will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.8.0] - 2026-12-22
+
+- **WinUI search:** With winapp CLI 0.9+, search samples and Microsoft Learn together. The prompt explains that the question goes to the public Learn service. Experimental DevTools search can also find live WinUI and Reactor elements and show properties such as brush colors.
+- **MSIX packaging:** Override the four-part version for one project, layout, bundle, or sparse package without editing its manifest (winapp 0.9+). Failed packaging no longer offers to sign or open the output.
+- **UI automation:** On winapp 0.9+, combine Ctrl, Shift, and Alt with clicks and choose recording padding, background color, and optional app or Sandbox audio. The extension surfaces black screenshot warnings without automatically capturing the desktop.
+- **Native Preview:** Updated to the self-contained Windows App SDK WinUI 2.7.2 component and Windows SDK BuildTools 10.0.28000.3231. The .NET 10 target is unchanged.
+- **Development and releases:** Updated npm tooling, including TypeScript 7.1 and Open VSX CLI 1.5. GitHub releases now use trusted publishing (OIDC) to deliver the same Windows-built VSIX to Visual Studio Marketplace and Open VSX.
+
 ## [4.7.0] - 2026-12-08
 
 - **Store publishing:** Optionally replace all packages in a production or flight submission with Microsoft Store Developer CLI v0.4.5+. The default remains the CLI's own package selection; v0.4.5 now removes packages it can determine are superseded. Replace-all warns before submission and checks the version invoked by `winapp store`.

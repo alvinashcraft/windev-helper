@@ -51,7 +51,7 @@ Sandbox, DevTools, and app/UI execution commands are Windows-only; the extension
 
 ### 📦 Packaging & Deployment
 
-- Create and sign MSIX packages
+- Create and sign MSIX packages; override the version for one build without changing the manifest (winapp 0.9+)
 - Generate development certificates with optional `.cer` public key export
 - View certificate details (subject, issuer, validity)
 - Install certificates for testing
@@ -73,14 +73,16 @@ Sandbox, DevTools, and app/UI execution commands are Windows-only; the extension
 
 - **List windows** - Enumerate visible app windows
 - **Inspect UI trees** - Walk the UI Automation tree of any running Windows app
-- **Take screenshots** - Capture app window screenshots
-- **Interact with controls** - Hover, click, set values, and send real keyboard input to running WinUI apps
-- **Record app interactions** - Capture timed UI automation sessions as H.264 MP4 videos
+- **Take screenshots** - Capture app windows and see warnings for entirely black images
+- **Interact with controls** - Hover, click, set values, and send real keyboard input. With winapp 0.9+, hold Ctrl, Shift, or Alt during a click
+- **Record app interactions** - Capture timed H.264 MP4 videos. With winapp 0.9+, optionally record app or Sandbox audio and customize padding and background color
 - Enables automated testing and agentic workflows via `winapp ui`
 
 ### 🔎 WinUI Discovery
 
 - **Find WinUI controls and samples** - Search WinUI 3 Gallery, Windows Community Toolkit, Reactor Gallery, and offline core patterns from the Command Palette
+- **Search WinUI samples and Microsoft Learn** - Send a question to Microsoft Learn and see documentation alongside sample matches (winapp 0.9+)
+- **DevTools search** - Find live WinUI or Reactor elements and inspect selected properties, including brush colors (Windows, winapp 0.9+)
 - **Find Windows APIs** - Search and inspect WinRT/Windows API types, members, enum values, metadata packages, and project-specific API availability with `winapp find-api`
 
 ### 📝 Project & Item Templates
@@ -217,7 +219,7 @@ dotnet new winui-lib -n MyLib
 | `WinUI: Clean Project` | Clean build outputs |
 | `WinUI: Debug Project` | Start debugging (F5) |
 | `WinUI: Run Without Debugging` | Run without debugger |
-| `WinUI: Create MSIX Package` | Create an MSIX package |
+| `WinDev: Create MSIX Package` | Create an MSIX package with an optional one-run version override |
 | `WinUI: Sign Package` | Sign an MSIX package or executable |
 | `WinUI: Generate Development Certificate` | Create a dev certificate |
 | `WinUI: View Certificate Info` | Inspect PFX certificate details |
@@ -244,6 +246,8 @@ dotnet new winui-lib -n MyLib
 | `WinDev: Create Sparse MSIX Package` | Create an identity-only sparse package from an app manifest |
 | `WinDev: Sign with Azure Trusted Signing` | Sign an EXE, MSIX, or bundle with Azure Trusted Signing |
 | `WinDev: Find WinUI Controls & Samples` | Search control and sample sources through winapp CLI |
+| `WinDev: Search WinUI Samples and Microsoft Learn` | Search samples and public documentation together |
+| `WinDev: DevTools: Search Live WinUI and Reactor Trees (Experimental)` | Search an enabled app's live tree and display selected properties |
 | `WinDev: Find Windows APIs` | Search and inspect Windows/WinRT APIs through winapp CLI |
 | `WinDev: UI: List Windows` | List visible app windows |
 | `WinDev: UI: Inspect App` | Inspect UI Automation tree |
@@ -319,6 +323,7 @@ This extension integrates with the **Windows App Development CLI (winapp)**, whi
 
 - `winapp run` - Run a build output or `.csproj` as a packaged app (v0.6.0 project mode; v0.3.1+: forward application args after `--`)
 - `winapp find-ui` - Search WinUI controls and sample code across Gallery, Toolkit, Reactor, and core patterns
+- `winapp ask` - Search WinUI samples and Microsoft Learn with one question (v0.9.0+)
 - `winapp new` - Scaffold an official WinUI template from the CLI
 - `winapp unregister` - Remove a sideloaded dev package
 - `winapp manifest add-alias` - Add an app execution alias to the manifest
