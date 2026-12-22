@@ -315,7 +315,7 @@ Include:
 
 [Publish Extension](../.github/workflows/publish.yml) uses GitHub Actions OIDC, not stored marketplace tokens. Before the first release:
 
-1. Create the [GitHub environment](https://github.com/alvinashcraft/windev-helper/settings/environments) named `publish`. Require reviewer approval and restrict deployments to release tags. Protect the tags and review changes to the workflow.
+1. Create the [GitHub environment](https://github.com/alvinashcraft/windev-helper/settings/environments) named `publish`. Require reviewer approval. If restricting deployments, allow release tags and `main` (for manual recovery). Protect the tags and review changes to the workflow.
 2. In [Visual Studio Marketplace](https://marketplace.visualstudio.com/manage), open publisher `alvinashcraft` and create a **Trusted Publishing** policy.
 3. In [Open VSX Trusted Publishers](https://open-vsx.org/user-settings/trusted-publishers), select namespace `alvinashcraft`, extension `windev-helper`, and provider **GitHub Actions**. This requires namespace ownership, a signed publisher agreement, and an active published version.
 
@@ -334,10 +334,14 @@ Update both policies if the workflow or environment is renamed. See the [Marketp
 
 1. Update the version in `package.json` and `package-lock.json`, update `CHANGELOG.md`, and merge the release PR into `main`.
 2. For local verification only, run `npm test` and `npm run package` on Windows. Use `npm run package:prerelease` to inspect a pre-release package. These commands do not publish.
-3. Push a new tag for the reviewed commit matching the manifest version, e.g. `4.8.0` or `v4.8.0`. For a pre-release, append `-pre` to the tag only. Use a distinct numeric version for each marketplace upload.
-4. The tag workflow runs tests on Windows, packages the extension with its native preview host, and attaches the VSIX to a **draft** GitHub release. This does not publish to either registry. Review the notes, tag, release channel, and attached file **before** publishing the draft: this repository uses [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases).
-5. Publish the draft in GitHub. The release workflow downloads the attached VSIX without rebuilding, verifies its identity, version, channel, and native host, then publishes that file to Marketplace first and Open VSX second. Only those two jobs have `id-token: write`. Approve the `publish` deployments if prompted.
+3. In **GitHub → Releases → Draft a new release**, create the tag as part of the release, targeting the reviewed commit on `main`. Use the manifest version, e.g. `4.8.0` or `v4.8.0`. For a pre-release, check **Set as a pre-release** (`-pre` on the tag is optional). Use a distinct numeric version for each marketplace upload.
+4. **Optional:** To include a GitHub release download, attach a single tested Windows-built VSIX **before** publishing. Actions uses that exact file without rebuilding. Otherwise, Actions runs tests on Windows and builds the VSIX from the release tag. The result is available as the `vsix` Actions artifact but cannot be added to the [immutable release](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases) afterward.
+5. Click **Publish release**. Publication triggers one workflow; a tag push alone does not. The workflow verifies the identity, version, release channel, and native host, then publishes the same file to Marketplace first and Open VSX second. Only those two jobs have `id-token: write`. Approve the `publish` deployments if prompted.
 6. Verify the version on both registries. If a job fails, fix the issue and re-run **failed jobs**, not already successful publishes. Retire any legacy publishing tokens only after verifying the first trusted release.
+
+### Recovering a published release
+
+If neither registry received the extension and the original workflow cannot be retried, open **Actions → Publish Extension → Run workflow**. Choose `main` for the workflow and enter the exact existing GitHub release tag (e.g. `4.8.0`). This uses the current workflow with the tagged source, not the tip of `main`. It follows the same attached-file or Windows-build path and approval checks. It does not create a tag, change the release, or add assets to it. If one registry already succeeded, re-run only the failed jobs of the original run instead.
 
 ---
 
