@@ -1,71 +1,100 @@
 name: Publish Extension
+run-name: Publish Extension ${{ github.event.release.tag_name || inputs.tag }}
 
 on:
-  push:
-    tags: ['[0-9]*.[0-9]*.[0-9]*', 'v[0-9]*.[0-9]*.[0-9]*']
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing published GitHub release tag to recover (run from main)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: publish-extension-${{ github.ref }}
+  group: publish-extension-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
 jobs:
   prepare:
-    if: github.event_name == 'release' || github.event.created
     runs-on: windows-latest
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
     outputs:
       vsix: ${{ steps.version.outputs.vsix }}
-      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
+      - name: Resolve published GitHub release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -ne 'refs/heads/main') {
+            throw 'Run release recovery from main and enter the published tag as the workflow input.'
+          }
+          if ($env:RELEASE_TAG -cnotmatch '^v?([0-9]+\.[0-9]+\.[0-9]+)(-pre)?$') {
+            throw 'Expected a release tag such as 4.8.0 or v4.8.0.'
+          }
+          $version = $Matches[1]
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:RELEASE_TAG" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $release.draft -or $release.tag_name -cne $env:RELEASE_TAG) {
+            throw "Cannot find a published release for $env:RELEASE_TAG."
+          }
+          if ($env:RELEASE_TAG.EndsWith('-pre') -and !$release.prerelease) {
+            throw 'A -pre tag requires a GitHub pre-release.'
+          }
+          $assets = @($release.assets | Where-Object name -like '*.vsix')
+          if ($assets.Count -gt 1) { throw 'Expected at most one VSIX attached to the release.' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "prerelease=$($release.prerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "asset=$($assets[0].name)" >> $env:GITHUB_OUTPUT
       - uses: actions/checkout@v7
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
-      - name: Check release tag
+      - name: Check tagged extension version
         id: version
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
           $manifest = Get-Content -Raw package.json | ConvertFrom-Json
-          if ($env:RELEASE_TAG -cnotmatch '^v?(\d+\.\d+\.\d+)(-pre)?$' -or $Matches[1] -cne $manifest.version) {
+          if ($env:VERSION -cne $manifest.version) {
             throw "Release tag $env:RELEASE_TAG does not match package.json version $($manifest.version)."
           }
           "vsix=windev-helper-$($manifest.version).vsix" >> $env:GITHUB_OUTPUT
-          "prerelease=$($env:RELEASE_TAG.EndsWith('-pre').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - name: Download the attached VSIX without rebuilding
+        if: steps.release.outputs.asset != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET: ${{ steps.release.outputs.asset }}
+          VSIX: ${{ steps.version.outputs.vsix }}
+        run: gh release download "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" --pattern "$env:ASSET" --output "$env:VSIX"
       - uses: actions/setup-node@v7
-        if: github.event_name == 'push'
+        if: steps.release.outputs.asset == ''
         with:
           node-version: 24
       - uses: actions/setup-dotnet@v6
-        if: github.event_name == 'push'
+        if: steps.release.outputs.asset == ''
         with:
           dotnet-version: '10.0.x'
       - run: npm ci
-        if: github.event_name == 'push'
+        if: steps.release.outputs.asset == ''
       - run: npm test
-        if: github.event_name == 'push'
+        if: steps.release.outputs.asset == ''
       - name: Package extension and native Windows preview host
-        if: github.event_name == 'push'
+        if: steps.release.outputs.asset == ''
         env:
           VSIX: ${{ steps.version.outputs.vsix }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
           $script = if ($env:PRERELEASE -eq 'true') { 'package:prerelease' } else { 'package' }
           npm run $script -- --out "$env:VSIX"
-      - name: Download the published release asset without rebuilding
-        if: github.event_name == 'release'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VSIX: ${{ steps.version.outputs.vsix }}
-        run: gh release download "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --pattern "$env:VSIX"
       - name: Verify VSIX identity, release channel and Windows renderer
         env:
           VSIX: ${{ steps.version.outputs.vsix }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
-          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
           $manifest = Get-Content -Raw package.json | ConvertFrom-Json
           $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $env:VSIX))
@@ -84,8 +113,8 @@ jobs:
               throw 'Extension and VSIX manifests disagree.'
             }
             $pre = $metadata.Properties.Property.Id -contains 'Microsoft.VisualStudio.Code.PreRelease'
-            if ($pre -ne ($env:PRERELEASE -eq 'true') -or ($env:GITHUB_EVENT_NAME -eq 'release' -and $env:PRERELEASE -ne $env:RELEASE_PRERELEASE)) {
-              throw 'The tag, VSIX and GitHub release must use the same release channel.'
+            if ($pre -ne ($env:PRERELEASE -eq 'true')) {
+              throw 'The VSIX and GitHub release must use the same release channel.'
             }
             foreach ($file in 'extension/dist/extension.js', 'extension/bin/XamlPreviewHost.exe', 'extension/bin/Microsoft.ui.xaml.dll') {
               if (!$zip.GetEntry($file)) { throw "Missing $file in VSIX." }
@@ -99,7 +128,6 @@ jobs:
           path: ${{ steps.version.outputs.vsix }}
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'release'
         with:
           name: publisher-dependencies
           path: |
@@ -107,28 +135,7 @@ jobs:
             package-lock.json
           if-no-files-found: error
 
-  draft:
-    if: github.event_name == 'push'
-    needs: prepare
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: vsix
-      - name: Attach VSIX before the release becomes immutable
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VSIX: ${{ needs.prepare.outputs.vsix }}
-          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" "$VSIX" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --prerelease="$PRERELEASE" --generate-notes \
-            --title "WinDev Helper VS Code extension $GITHUB_REF_NAME"
-
   publish-marketplace:
-    if: github.event_name == 'release'
     needs: prepare
     runs-on: ubuntu-latest
     environment: publish
