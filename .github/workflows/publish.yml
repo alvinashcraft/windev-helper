@@ -1,0 +1,175 @@
+name: Publish Extension
+
+on:
+  push:
+    tags: ['[0-9]*.[0-9]*.[0-9]*', 'v[0-9]*.[0-9]*.[0-9]*']
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-extension-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.event_name == 'release' || github.event.created
+    runs-on: windows-latest
+    outputs:
+      vsix: ${{ steps.version.outputs.vsix }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check release tag
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $manifest = Get-Content -Raw package.json | ConvertFrom-Json
+          if ($env:RELEASE_TAG -cnotmatch '^v?(\d+\.\d+\.\d+)(-pre)?$' -or $Matches[1] -cne $manifest.version) {
+            throw "Release tag $env:RELEASE_TAG does not match package.json version $($manifest.version)."
+          }
+          "vsix=windev-helper-$($manifest.version).vsix" >> $env:GITHUB_OUTPUT
+          "prerelease=$($env:RELEASE_TAG.EndsWith('-pre').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-node@v7
+        if: github.event_name == 'push'
+        with:
+          node-version: 24
+      - uses: actions/setup-dotnet@v6
+        if: github.event_name == 'push'
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm ci
+        if: github.event_name == 'push'
+      - run: npm test
+        if: github.event_name == 'push'
+      - name: Package extension and native Windows preview host
+        if: github.event_name == 'push'
+        env:
+          VSIX: ${{ steps.version.outputs.vsix }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          $script = if ($env:PRERELEASE -eq 'true') { 'package:prerelease' } else { 'package' }
+          npm run $script -- --out "$env:VSIX"
+      - name: Download the published release asset without rebuilding
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VSIX: ${{ steps.version.outputs.vsix }}
+        run: gh release download "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --pattern "$env:VSIX"
+      - name: Verify VSIX identity, release channel and Windows renderer
+        env:
+          VSIX: ${{ steps.version.outputs.vsix }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          $manifest = Get-Content -Raw package.json | ConvertFrom-Json
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $env:VSIX))
+          try {
+            $reader = [IO.StreamReader]::new($zip.GetEntry('extension.vsixmanifest').Open())
+            $metadata = ([xml]$reader.ReadToEnd()).PackageManifest.Metadata
+            $reader.Dispose()
+            $reader = [IO.StreamReader]::new($zip.GetEntry('extension/package.json').Open())
+            $extension = $reader.ReadToEnd() | ConvertFrom-Json
+            $reader.Dispose()
+            $id = $metadata.Identity
+            if ($id.Publisher -cne 'alvinashcraft' -or $id.Id -cne 'windev-helper' -or $id.Version -cne $manifest.version) {
+              throw 'Unexpected VSIX identity or version.'
+            }
+            if ($extension.publisher -cne $id.Publisher -or $extension.name -cne $id.Id -or $extension.version -cne $id.Version) {
+              throw 'Extension and VSIX manifests disagree.'
+            }
+            $pre = $metadata.Properties.Property.Id -contains 'Microsoft.VisualStudio.Code.PreRelease'
+            if ($pre -ne ($env:PRERELEASE -eq 'true') -or ($env:GITHUB_EVENT_NAME -eq 'release' -and $env:PRERELEASE -ne $env:RELEASE_PRERELEASE)) {
+              throw 'The tag, VSIX and GitHub release must use the same release channel.'
+            }
+            foreach ($file in 'extension/dist/extension.js', 'extension/bin/XamlPreviewHost.exe', 'extension/bin/Microsoft.ui.xaml.dll') {
+              if (!$zip.GetEntry($file)) { throw "Missing $file in VSIX." }
+            }
+          } finally {
+            $zip.Dispose()
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: ${{ steps.version.outputs.vsix }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'release'
+        with:
+          name: publisher-dependencies
+          path: |
+            package.json
+            package-lock.json
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push'
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - name: Attach VSIX before the release becomes immutable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VSIX: ${{ needs.prepare.outputs.vsix }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$VSIX" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --prerelease="$PRERELEASE" --generate-notes \
+            --title "WinDev Helper VS Code extension $GITHUB_REF_NAME"
+
+  publish-marketplace:
+    if: github.event_name == 'release'
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: publisher-dependencies
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - name: Publish to Visual Studio Marketplace
+        env:
+          VSIX: ${{ needs.prepare.outputs.vsix }}
+        run: ./node_modules/.bin/vsce publish --oidc --packagePath "$VSIX"
+
+  publish-open-vsx:
+    needs: [prepare, publish-marketplace]
+    runs-on: ubuntu-latest
+    environment: publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: publisher-dependencies
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+      - name: Publish to Open VSX
+        env:
+          VSIX: ${{ needs.prepare.outputs.vsix }}
+        run: ./node_modules/.bin/ovsx publish "$VSIX" --trusted-publishing

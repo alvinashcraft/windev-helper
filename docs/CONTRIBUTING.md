@@ -10,9 +10,10 @@ Please be respectful and constructive in all interactions. We welcome contributo
 
 ### Prerequisites
 
-- Node.js 22 or later (see `.nvmrc`)
+- An up-to-date Node.js 22 (22.12+) or later (see `.nvmrc`)
 - Visual Studio Code 1.108.1 or later
 - Git
+- Windows and the .NET 10 SDK or later for packaging the native XAML preview host
 
 ### Setting Up the Development Environment
 
@@ -26,7 +27,7 @@ Please be respectful and constructive in all interactions. We welcome contributo
 2. **Install dependencies**
 
    ```bash
-   npm install
+   npm ci
    ```
 
 3. **Open in VS Code**
@@ -310,28 +311,33 @@ Include:
 
 ## Release Process
 
-1. Update version in `package.json`
-2. Update CHANGELOG.md
-3. Create a release PR to `main`
-4. After merge, tag the release
-5. Publish to the VS Code Marketplace and Open VSX:
+### One-time trusted publishing setup
 
-   ```powershell
-   # Build the .vsix once
-   npm run package
+[Publish Extension](../.github/workflows/publish.yml) uses GitHub Actions OIDC, not stored marketplace tokens. Before the first release:
 
-   # One-shot: publish the most recent .vsix to BOTH registries
-   $env:VSCE_PAT = '<your-marketplace-token>'
-   $env:OVSX_PAT = '<your-openvsx-token>'
-   npm run publish:all          # or: npm run publish:all:prerelease
+1. Create the [GitHub environment](https://github.com/alvinashcraft/windev-helper/settings/environments) named `publish`. Require reviewer approval and restrict deployments to release tags. Protect the tags and review changes to the workflow.
+2. In [Visual Studio Marketplace](https://marketplace.visualstudio.com/manage), open publisher `alvinashcraft` and create a **Trusted Publishing** policy.
+3. In [Open VSX Trusted Publishers](https://open-vsx.org/user-settings/trusted-publishers), select namespace `alvinashcraft`, extension `windev-helper`, and provider **GitHub Actions**. This requires namespace ownership, a signed publisher agreement, and an active published version.
 
-   # Or publish individually if you need finer control:
-   npm run publish              # Visual Studio Marketplace
-   $vsix = (Get-ChildItem windev-helper-*.vsix | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
-   npm run publish:openvsx -- $vsix
-   ```
+Use these exact values for **both** policies:
 
-   `publish:all` runs `vsce publish` first; if that fails, the Open VSX step is skipped so the two registries don't drift out of sync. See the [Open VSX publishing docs](https://github.com/EclipseFdn/open-vsx.org/wiki/Publishing-Extensions) for first-time setup.
+| Field | Value |
+| --- | --- |
+| Owner | `alvinashcraft` |
+| Repository | `windev-helper` |
+| Workflow filename | `publish.yml` |
+| Environment | `publish` |
+
+Update both policies if the workflow or environment is renamed. See the [Marketplace setup guide](https://developer.microsoft.com/blog/trusted-publishing-visual-studio-marketplace/) and [Open VSX setup guide](https://github.com/eclipse-openvsx/openvsx/wiki/Trusted-Publishing).
+
+### Releasing a version
+
+1. Update the version in `package.json` and `package-lock.json`, update `CHANGELOG.md`, and merge the release PR into `main`.
+2. For local verification only, run `npm test` and `npm run package` on Windows. Use `npm run package:prerelease` to inspect a pre-release package. These commands do not publish.
+3. Push a new tag for the reviewed commit matching the manifest version, e.g. `4.8.0` or `v4.8.0`. For a pre-release, append `-pre` to the tag only. Use a distinct numeric version for each marketplace upload.
+4. The tag workflow runs tests on Windows, packages the extension with its native preview host, and attaches the VSIX to a **draft** GitHub release. This does not publish to either registry. Review the notes, tag, release channel, and attached file **before** publishing the draft: this repository uses [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases).
+5. Publish the draft in GitHub. The release workflow downloads the attached VSIX without rebuilding, verifies its identity, version, channel, and native host, then publishes that file to Marketplace first and Open VSX second. Only those two jobs have `id-token: write`. Approve the `publish` deployments if prompted.
+6. Verify the version on both registries. If a job fails, fix the issue and re-run **failed jobs**, not already successful publishes. Retire any legacy publishing tokens only after verifying the first trusted release.
 
 ---
 

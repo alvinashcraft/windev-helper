@@ -2,7 +2,7 @@
   "name": "windev-helper",
   "displayName": "WinDev Helper",
   "description": "Build beautiful, performant WinUI apps with VS Code. Debug, build, package, and deploy Windows apps powered by the Windows App SDK.",
-  "version": "4.7.0",
+  "version": "4.8.0",
   "publisher": "alvinashcraft",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -313,6 +313,12 @@
         "category": "WinDev"
       },
       {
+        "command": "windev-helper.devToolsSearch",
+        "title": "DevTools: Search Live WinUI and Reactor Trees (Experimental)",
+        "enablement": "isWindows",
+        "category": "WinDev"
+      },
+      {
         "command": "windev-helper.devToolsSource",
         "title": "DevTools: Look Up Element Source (Experimental)",
         "enablement": "isWindows",
@@ -341,6 +347,11 @@
       {
         "command": "windev-helper.findUi",
         "title": "Find WinUI Controls & Samples",
+        "category": "WinDev"
+      },
+      {
+        "command": "windev-helper.ask",
+        "title": "Search WinUI Samples and Microsoft Learn",
         "category": "WinDev"
       },
       {
@@ -506,6 +517,9 @@
       ],
       "commandPalette": [
         {
+          "command": "windev-helper.ask"
+        },
+        {
           "command": "windev-helper.runSandbox",
           "when": "isWindows"
         },
@@ -515,6 +529,10 @@
         },
         {
           "command": "windev-helper.devToolsInspect",
+          "when": "isWindows"
+        },
+        {
+          "command": "windev-helper.devToolsSearch",
           "when": "isWindows"
         },
         {
@@ -977,12 +995,6 @@
     "build": "npm run build-native-renderer && npm run check-types && npm run lint && node esbuild.js --production",
     "package": "npx vsce package --allow-star-activation",
     "package:prerelease": "npx vsce package --pre-release --allow-star-activation",
-    "publish": "npx vsce publish --allow-star-activation",
-    "publish:prerelease": "npx vsce publish --pre-release --allow-star-activation",
-    "publish:openvsx": "npx ovsx publish --packagePath",
-    "publish:openvsx:prerelease": "npx ovsx publish --pre-release --packagePath",
-    "publish:all": "node scripts/publish-all.mjs",
-    "publish:all:prerelease": "node scripts/publish-all.mjs --pre-release",
     "compile-tests": "tsc -p . --outDir out",
     "watch-tests": "tsc -p . -w --outDir out",
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
@@ -992,20 +1004,21 @@
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "@types/vscode": "1.108.1",
-    "@vscode/test-cli": "^0.0.15",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "@vscode/test-cli": "^0.0.16",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "npm-run-all": "^4.1.5",
-    "ovsx": "^1.4.0",
-    "typescript": "6.0.3",
-    "typescript-eslint": "^8.75.0"
+    "ovsx": "^1.5.0",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "^8.77.0"
   },
   "overrides": {
     "diff": "9.0.0",
-    "serialize-javascript": "7.1.4"
+    "serialize-javascript": "7.1.6"
   }
 }

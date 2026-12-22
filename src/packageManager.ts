@@ -5,7 +5,10 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
-import { AzureSignOptions, CertificateOptions, DevToolsMode, ExecutionTarget, FindApiOptions, FindUiOptions, SignOptions, StoreConfigureOptions, WinAppCli } from './winAppCli';
+import {
+    AzureSignOptions, CertificateOptions, ClickModifier, DevToolsMode, ExecutionTarget, FindApiOptions,
+    FindUiOptions, RecordingOptions, SignOptions, StoreConfigureOptions, validatePackageVersion, WinAppCli
+} from './winAppCli';
 import { CONFIG, OUTPUT_CHANNELS, DEFAULTS } from './constants';
 
 /**
@@ -56,6 +59,17 @@ export class PackageManager {
         });
     }
 
+    private async promptPackageVersion(): Promise<string | undefined> {
+        if (!await this.winAppCli.supportsVersion(0, 9)) { return ''; }
+        return vscode.window.showInputBox({
+            title: 'MSIX Package Version',
+            prompt: 'Override the version for this package only, or leave blank to use the manifest version',
+            placeHolder: '1.2.3.4',
+            ignoreFocusOut: true,
+            validateInput: validatePackageVersion
+        });
+    }
+
     /**
      * Creates an MSIX package from the project
      */
@@ -100,6 +114,9 @@ export class PackageManager {
         if (!outputUri) {
             return;
         }
+
+        const version = await this.promptPackageVersion();
+        if (version === undefined) { return; }
 
         if (packageMode.mode === 'project') {
             const config = vscode.workspace.getConfiguration(CONFIG.SECTION);
@@ -146,6 +163,7 @@ export class PackageManager {
                     await this.winAppCli.package({
                         inputPaths: [projectUri.fsPath],
                         outputPath: outputUri.fsPath,
+                        version,
                         configuration: configurationChoice.value,
                         architecture: architectureChoice.value,
                         noBuild: buildChoice === 'Package existing output'
@@ -211,6 +229,7 @@ export class PackageManager {
                 await this.winAppCli.package({
                     inputDirs,
                     outputPath: outputUri.fsPath,
+                    version,
                     ...(manifestPath && { manifestPath })
                 });
 
@@ -269,15 +288,24 @@ export class PackageManager {
         });
         if (!outputUri) { return; }
 
+        const version = await this.promptPackageVersion();
+        if (version === undefined) { return; }
+
         await vscode.window.withProgress({
             location: vscode.ProgressLocation.Notification,
             title: 'Creating sparse MSIX package...',
             cancellable: false
         }, async () => {
-            await this.winAppCli.package({
-                inputPaths: [manifestUri.fsPath],
-                outputPath: outputUri.fsPath
-            });
+            try {
+                await this.winAppCli.package({
+                    inputPaths: [manifestUri.fsPath],
+                    outputPath: outputUri.fsPath,
+                    version
+                });
+                void vscode.window.showInformationMessage('MSIX package created successfully.');
+            } catch (error) {
+                void vscode.window.showErrorMessage(`Failed to create MSIX package: ${error}`);
+            }
         });
     }
 
@@ -1362,30 +1390,50 @@ export class PackageManager {
         }
     }
 
-    /** Inspects a WinUI DevTools tree or looks up source for an element in the selected desktop. */
-    public async inspectDevTools(source: boolean = false): Promise<void> {
+    /** Inspects or searches a live tree or looks up element source on the selected desktop. */
+    public async inspectDevTools(mode: 'tree' | 'source' | 'search' = 'tree'): Promise<void> {
         if (!await this.ensureV080Windows()) { return; }
+        if (mode === 'search' && !await this.winAppCli.supportsVersion(0, 9)) {
+            void vscode.window.showWarningMessage('DevTools search requires winapp CLI v0.9.0 or newer.');
+            return;
+        }
         const target = await this.selectUiExecutionTarget();
         if (!target) { return; }
         const app = await vscode.window.showInputBox({
             title: 'Experimental WinUI DevTools',
             prompt: `Enter a ${target} app PID or qualified app selector from winapp DevTools. Launch with DevTools enabled first.`,
             ignoreFocusOut: true,
-            validateInput: value => value.trim() ? null : 'App PID or selector is required'
+            validateInput: value => value.trim() && !value.trim().startsWith('-') ? null : 'App PID or selector is required'
         });
         if (!app?.trim()) { return; }
-        let selector: string | undefined;
-        if (source) {
-            selector = await vscode.window.showInputBox({
-                prompt: 'Enter the element name or selector from the DevTools tree',
+        let selector = '';
+        let fields = '';
+        if (mode !== 'tree') {
+            const input = await vscode.window.showInputBox({
+                prompt: mode === 'source' ? 'Enter the element name or selector from the DevTools tree'
+                    : 'Search by text, type, name, source file, or Reactor component',
                 ignoreFocusOut: true,
-                validateInput: value => value.trim() ? null : 'Element selector is required'
+                validateInput: value => value.trim() && !value.trim().startsWith('-') ? null : 'Enter a selector or search term, not a CLI option'
             });
-            if (!selector?.trim()) { return; }
+            if (!input?.trim()) { return; }
+            selector = input.trim();
+        }
+        if (mode === 'search') {
+            const input = await vscode.window.showInputBox({
+                prompt: 'Optional comma-separated properties to show for each match',
+                placeHolder: 'Text,Foreground,Background',
+                ignoreFocusOut: true,
+                validateInput: value => !value.trim() || /^[\w.]+(\s*,\s*[\w.]+)*$/.test(value.trim())
+                    ? null : 'Enter comma-separated property names'
+            });
+            if (input === undefined) { return; }
+            fields = input.replace(/\s/g, '');
         }
         try {
-            const result = await this.winAppCli.devToolsInspect(app.trim(), target, selector?.trim());
-            this.outputChannel.appendLine(`--- DevTools ${source ? 'Source' : 'Tree'} (${target}) ---`);
+            const result = mode === 'search'
+                ? await this.winAppCli.devToolsSearch(app.trim(), target, selector, fields)
+                : await this.winAppCli.devToolsInspect(app.trim(), target, selector);
+            this.outputChannel.appendLine(`--- DevTools ${mode} (${target}) ---`);
             this.outputChannel.appendLine(result);
             this.outputChannel.show(true);
         } catch (error) {
@@ -1505,6 +1553,17 @@ export class PackageManager {
         });
     }
 
+    private async promptUiApp(): Promise<string | undefined> {
+        if (await this.winAppCli.supportsVersion(0, 9)) {
+            return this.promptRequiredInput('Enter the target process name, window title, or PID', 'App name or PID');
+        }
+        return vscode.window.showInputBox({
+            prompt: 'Enter app name to target (optional)',
+            placeHolder: 'App name (optional)',
+            ignoreFocusOut: true
+        });
+    }
+
     /**
      * Hover over a UI element to trigger tooltip/flyout behavior (v0.4.0+)
      */
@@ -1529,11 +1588,7 @@ export class PackageManager {
         });
         if (!selector) { return; }
 
-        const appName = await vscode.window.showInputBox({
-            prompt: 'Enter app name to target (optional)',
-            placeHolder: 'App name (optional)',
-            ignoreFocusOut: true
-        });
+        const appName = await this.promptUiApp();
         if (appName === undefined) { return; }
 
         const dwellInput = await vscode.window.showInputBox({
@@ -1576,17 +1631,13 @@ export class PackageManager {
 
         const keys = await vscode.window.showInputBox({
             prompt: 'Enter text, keys, or chords to send',
-            placeHolder: 'ctrl+a delete',
+            placeHolder: await this.winAppCli.supportsVersion(0, 9) ? 'ctrl+plus or alt+shift+minus' : 'ctrl+a delete',
             ignoreFocusOut: true,
             validateInput: value => value.trim().length > 0 ? null : 'Keys or text are required'
         });
         if (keys === undefined || keys.trim().length === 0) { return; }
 
-        const appName = await vscode.window.showInputBox({
-            prompt: 'Enter app name to target (optional)',
-            placeHolder: 'App name (optional)',
-            ignoreFocusOut: true
-        });
+        const appName = await this.promptUiApp();
         if (appName === undefined) { return; }
 
         const target = await vscode.window.showInputBox({
@@ -1663,19 +1714,25 @@ export class PackageManager {
         });
         if (!selector) { return; }
 
-        const appName = await vscode.window.showInputBox({
-            prompt: 'Enter app name to target (optional)',
-            placeHolder: 'App name (optional)',
-            ignoreFocusOut: true
-        });
+        const appName = await this.promptUiApp();
         if (appName === undefined) { return; }
 
+        let modifiers: ClickModifier[] = [];
+        if (await this.winAppCli.supportsVersion(0, 9)) {
+            const selected = await vscode.window.showQuickPick<vscode.QuickPickItem & { key: ClickModifier }>([
+                { label: 'Ctrl', key: 'ctrl' },
+                { label: 'Shift', key: 'shift' },
+                { label: 'Alt', key: 'alt' }
+            ], { title: 'Click Modifiers', canPickMany: true, placeHolder: 'Select keys to hold, or press Enter for a plain click' });
+            if (!selected) { return; }
+            modifiers = selected.map(item => item.key);
+        }
         await vscode.window.withProgress({
             location: vscode.ProgressLocation.Notification,
             title: 'Clicking UI element...',
             cancellable: false
         }, async () => {
-            const result = await this.winAppCli.uiClick(selector.trim(), appName.trim() || undefined, executionTarget);
+            const result = await this.winAppCli.uiClick(selector.trim(), appName.trim() || undefined, executionTarget, modifiers);
             if (result) {
                 this.outputChannel.appendLine(`--- Click Result: ${selector.trim()} ---`);
                 this.outputChannel.appendLine(result);
@@ -1707,11 +1764,7 @@ export class PackageManager {
         });
         if (value === undefined) { return; }
 
-        const appName = await vscode.window.showInputBox({
-            prompt: 'Enter app name to target (optional)',
-            placeHolder: 'App name (optional)',
-            ignoreFocusOut: true
-        });
+        const appName = await this.promptUiApp();
         if (appName === undefined) { return; }
 
         await vscode.window.withProgress({
@@ -1726,6 +1779,38 @@ export class PackageManager {
                 this.outputChannel.show();
             }
         });
+    }
+
+    private async promptRecordingOptions(target: ExecutionTarget): Promise<RecordingOptions | undefined> {
+        if (!await this.winAppCli.supportsVersion(0, 9)) { return {}; }
+        const selected = await vscode.window.showQuickPick([
+            { label: target === 'sandbox' ? 'Record all Windows Sandbox audio' : 'Record app and child process audio', option: 'audio' },
+            { label: 'Set fixed padding', description: 'Otherwise include menus and flyouts automatically', option: 'padding' },
+            { label: 'Choose background color', description: 'Default: black', option: 'background' }
+        ], { title: 'Recording Options', canPickMany: true, placeHolder: 'Press Enter with nothing selected for silent video with automatic padding' });
+        if (!selected) { return undefined; }
+        const choices = selected.map(item => item.option);
+        const options: RecordingOptions = { audio: choices.includes('audio') };
+        if (choices.includes('padding')) {
+            const padding = await vscode.window.showInputBox({
+                prompt: 'Padding in pixels on each side (0 records only the window)',
+                value: '0',
+                validateInput: value => /^\d+$/.test(value.trim()) && Number.isSafeInteger(Number(value))
+                    ? null : 'Enter a non-negative whole number'
+            });
+            if (padding === undefined) { return undefined; }
+            options.padding = Number(padding);
+        }
+        if (choices.includes('background')) {
+            const color = await vscode.window.showInputBox({
+                prompt: 'Background color for the space around the window (#RRGGBB)',
+                value: '#000000',
+                validateInput: value => /^#[\da-f]{6}$/i.test(value.trim()) ? null : 'Enter a color such as #00FF00'
+            });
+            if (color === undefined) { return undefined; }
+            options.background = color.trim();
+        }
+        return options;
     }
 
     /**
@@ -1755,6 +1840,9 @@ export class PackageManager {
         });
         if (!durationInput) { return; }
 
+        const options = await this.promptRecordingOptions(executionTarget);
+        if (!options) { return; }
+
         const workspaceUri = vscode.workspace.workspaceFolders?.[0]?.uri;
         const saveDialogOptions: vscode.SaveDialogOptions = {
             filters: {
@@ -1774,8 +1862,33 @@ export class PackageManager {
             title: 'Recording app interaction...',
             cancellable: false
         }, async () => {
-            await this.winAppCli.uiRecord(appName.trim(), Number(durationInput), outputUri.fsPath, executionTarget);
+            await this.winAppCli.uiRecord(appName.trim(), Number(durationInput), outputUri.fsPath, executionTarget, options);
         });
+    }
+
+    /** Searches samples and Microsoft Learn without collecting editor or workspace content. */
+    public async ask(): Promise<void> {
+        try {
+            await this.winAppCli.requireV090();
+            const question = await vscode.window.showInputBox({
+                title: 'Search WinUI Samples and Microsoft Learn',
+                prompt: 'Press Enter to send this question to the public Microsoft Learn service. Do not include private code or secrets.',
+                placeHolder: 'How do I add a jump list?',
+                ignoreFocusOut: true,
+                validateInput: value => value.trim() && !value.trim().startsWith('-') ? null : 'Enter a question, not a CLI option'
+            });
+            if (!question?.trim()) { return; }
+            const result = await vscode.window.withProgress({
+                location: vscode.ProgressLocation.Notification,
+                title: 'Searching WinUI samples and Microsoft Learn...'
+            }, () => this.winAppCli.ask(question));
+            this.outputChannel.appendLine(`--- WinUI Samples and Microsoft Learn: ${question.trim()} ---`);
+            this.outputChannel.appendLine(result.stdout);
+            if (result.stderr.trim()) { this.outputChannel.appendLine(result.stderr); }
+            this.outputChannel.show(true);
+        } catch (error) {
+            void vscode.window.showErrorMessage(`Failed to search WinUI samples and Microsoft Learn: ${error}`);
+        }
     }
 
     /**

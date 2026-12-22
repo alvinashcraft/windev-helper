@@ -226,7 +226,7 @@ Runs a diagnostic check of your local Windows development toolchain and reports 
 **Checks:**
 
 - **.NET SDK** — verifies a stable version >= 10.0.100 is installed
-- **WinApp CLI** — verifies the configured CLI is >= 0.7.0; recommends 0.8.0 for Sandbox and DevTools features
+- **WinApp CLI** — verifies the configured CLI is >= 0.7.0; recommends 0.9.0 for search, packaging, and UI automation
 - **WinUI templates** — reports installation status without failing when official templates can be installed on demand by `winapp new`
 - **Developer Mode** — verifies Windows Developer Mode is enabled (Windows only)
 
@@ -387,7 +387,7 @@ Builds and runs the application without the debugger attached.
 
 ## Packaging Commands
 
-### WinUI: Create MSIX Package
+### WinDev: Create MSIX Package
 
 **Command ID:** `windev-helper.createMsixPackage`
 
@@ -395,10 +395,11 @@ Creates an MSIX package from your project. With winapp CLI v0.7.0 or newer, the 
 
 **Usage:**
 
-1. Select the output location for the package
-2. On winapp CLI v0.7.0+, choose whether to package the active project or an existing layout folder
-3. Project mode prompts for configuration, architecture, and whether to build before packaging
-4. Optionally sign the package after creation
+1. On winapp CLI v0.7.0+, choose whether to package the active project or an existing layout folder
+2. Select the output location for the package
+3. On v0.9.0+, enter a four-part version override or leave blank to keep the manifest version
+4. Project mode prompts for configuration, architecture, and whether to build before packaging
+5. Optionally sign the package after creation
 
 **Uses:** `winapp pack` CLI command (v0.7.0+ project mode) or the legacy packaging command on older CLI versions
 
@@ -572,6 +573,7 @@ Packaged-run and UI automation commands are visible/enabled only on Windows and 
 | Run in Windows Sandbox | `windev-helper.runSandbox` | Uses the existing project/output-folder run flow with `--on sandbox`; confirms host builds and guest preparation before proceeding |
 | Check Windows Sandbox Status | `windev-helper.sandboxStatus` | Displays `target snapshot sandbox --json`, including host prerequisites, without starting or changing the guest |
 | DevTools: Inspect Live WinUI Tree (Experimental) | `windev-helper.devToolsInspect` | Select a desktop and app PID/qualified selector to inspect a DevTools-enabled WinUI app; no automatic injection |
+| DevTools: Search Live WinUI and Reactor Trees (Experimental) | `windev-helper.devToolsSearch` | Requires **0.9+**. Search by text, type, name, source file, or Reactor component. Optionally enter comma-separated properties such as `Text,Foreground,Background` |
 | DevTools: Look Up Element Source (Experimental) | `windev-helper.devToolsSource` | Select a desktop, app, and element; displays the CLI's source-match report in the output channel |
 
 These commands require Windows and a detectable winapp CLI 0.8+; they do not enable Windows features, install MCP servers, restart Windows, or silently fall back to host execution. A status report with no running guest does not mean all prerequisites passed: read the checks. See [Sandbox and DevTools](winapp-cli.md#windows-sandbox-and-devtools-v080) for prerequisites and limitations.
@@ -626,7 +628,7 @@ Adds a `uap5:AppExecutionAlias` to the manifest so a packaged app can be launche
 
 **Command ID:** `windev-helper.createSparsePackage`
 
-Creates an identity-only MSIX package from an `AllowExternalContent` app manifest. Prompts for the sparse manifest and output `.msix` location.
+Creates an identity-only MSIX package from an `AllowExternalContent` app manifest. Prompts for the sparse manifest, output `.msix` location, and (on winapp 0.9+) an optional one-run version override.
 
 **Uses:** `winapp package <appxmanifest.xml>` with winapp CLI v0.6.x; `winapp pack <appxmanifest.xml>` with winapp CLI v0.7.0+
 
@@ -649,6 +651,18 @@ Signs an `.exe`, `.msix`, or `.msixbundle` using Azure Trusted Signing. Use eith
 Searches working control samples in the WinUI 3 Gallery, Windows Community Toolkit, Reactor Gallery, or built-in offline patterns. Results are shown in the WinUI Packaging output channel.
 
 **Uses:** `winapp find-ui` CLI command (v0.6.0+)
+
+---
+
+### WinDev: Search WinUI Samples and Microsoft Learn
+
+**Command ID:** `windev-helper.ask`
+
+Enter a Windows development question to search WinUI samples and Microsoft Learn. This is a search, not a generated answer. Submitting sends the question to the public Microsoft Learn service. Do not enter sensitive information. To search without sending a question to Learn, use **Find WinUI Controls & Samples** instead.
+
+The WinUI Packaging output channel shows sample matches, documentation links, and any partial-search warnings.
+
+**Uses:** `winapp ask` (v0.9.0+)
 
 ---
 
@@ -695,7 +709,7 @@ Walks the full UI Automation tree of a running app. Prompts for the app name.
 
 **Command ID:** `windev-helper.uiScreenshot`
 
-Captures a screenshot of an app window. Prompts for the app name and output file location.
+Captures a screenshot of an app window. Prompts for the app name and output file location. If winapp reports an entirely black PNG, the file is kept and a warning is shown. The extension does not retry with desktop capture.
 
 **Uses:** `winapp ui screenshot` CLI command
 
@@ -705,7 +719,7 @@ Captures a screenshot of an app window. Prompts for the app name and output file
 
 **Command ID:** `windev-helper.uiHover`
 
-Triggers hover behavior for a UI element (tooltip/flyout/visual state changes). Prompts for selector, optional app filter, and optional dwell time.
+Triggers hover behavior for a UI element (tooltip/flyout/visual state changes). Prompts for selector, target app (required on 0.9+), and optional dwell time.
 
 **Uses:** `winapp ui hover` CLI command (v0.4.0+)
 
@@ -717,6 +731,8 @@ Triggers hover behavior for a UI element (tooltip/flyout/visual state changes). 
 
 Sends text, named keys, or key chords to a running app or selected UI element. Prompts for an app, optional target selector, and keyboard transport. `send-input` is recommended for WinUI controls; system-level key combinations require an explicit opt-in and are only available with that transport.
 
+On winapp 0.9+, specify a process name, window title, or PID. Punctuation chords such as `ctrl+plus` and `alt+shift+minus` are supported.
+
 **Uses:** `winapp ui send-keys` CLI command (v0.5.0+)
 
 ---
@@ -725,7 +741,7 @@ Sends text, named keys, or key chords to a running app or selected UI element. P
 
 **Command ID:** `windev-helper.uiClick`
 
-Clicks a UI element identified by semantic selector or text, with an optional app filter.
+Clicks a UI element identified by semantic selector or text. On winapp 0.9+, enter the target app and select any combination of Ctrl, Shift, and Alt. Press Enter with nothing selected for a plain click.
 
 **Uses:** `winapp ui click` CLI command (v0.5.0+)
 
@@ -735,7 +751,7 @@ Clicks a UI element identified by semantic selector or text, with an optional ap
 
 **Command ID:** `windev-helper.uiSetValue`
 
-Sets an editable control's value through UI Automation. An empty value clears the control. For rich text controls that do not expose a writable value pattern, use **WinDev: UI: Send Keys** with the `send-input` transport.
+Sets an editable control's value through UI Automation. On winapp 0.9+, specify the target app. An empty value clears the control. For rich text controls that do not expose a writable value pattern, use **WinDev: UI: Send Keys** with the `send-input` transport.
 
 **Uses:** `winapp ui set-value` CLI command (v0.5.0+)
 
@@ -746,6 +762,8 @@ Sets an editable control's value through UI Automation. An empty value clears th
 **Command ID:** `windev-helper.uiRecord`
 
 Records a running app for a selected duration and saves the result as an H.264 MP4 file.
+
+On winapp 0.9+, press Enter with no options selected for silent video with automatic padding for menus and flyouts. Optionally record the host app and its child processes' audio or **all sound in the selected Sandbox**. Fixed padding is in pixels per side (0 crops to the window). The background accepts `#RRGGBB`.
 
 **Uses:** `winapp ui record` CLI command (v0.5.0+)
 

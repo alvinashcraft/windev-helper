@@ -2,7 +2,7 @@
 
 This document provides a comprehensive guide to using the Windows App Development CLI (winapp) with the WinDev Helper extension.
 
-> **Note:** This guide covers winapp CLI v0.3.0 and later, including the v0.8.0 Sandbox and experimental DevTools integration. Existing commands retain their older CLI requirements. See [Breaking Changes](#breaking-changes) for migration notes.
+> **Note:** This guide covers winapp CLI v0.3.0 and later, including v0.9.0. Existing commands retain their older CLI requirements. See [Breaking Changes](#breaking-changes) for migration notes.
 
 ## Overview
 
@@ -42,6 +42,22 @@ winapp --version
 ```
 
 Or use the VS Code command: **WinUI: Check WinApp CLI Installation**
+
+## Search, package versions, and UI capture (v0.9.0+)
+
+With a detectable [winapp CLI 0.9.0 or newer](https://github.com/microsoft/winappCli/releases/tag/v0.9.0), WinDev Helper exposes the following options through the [Command Palette](commands.md):
+
+```powershell
+winapp ask "How do I add a jump list?"
+winapp devtools search Button -a MyApp --fields Foreground,Background
+winapp pack .\MyApp.csproj --version 1.4.0.27
+winapp ui click "List item" -a MyApp --modifiers ctrl,shift
+winapp ui record -a MyApp --duration-sec 10 --audio app --padding 40 --background "#00FF00" -o demo.mp4
+```
+
+`ask` sends the submitted question to public Microsoft Learn. `find-ui` remains available for sample-only searches. DevTools search reads live XAML or Reactor trees on the chosen desktop without attaching to arbitrary processes. The MSIX version override does not modify the source manifest.
+
+Click, hover, send-keys, and set-value require a target app on 0.9+. Recording is silent unless selected; the audio option captures the app and its children on the host or all guest sound in Sandbox. The extension highlights entirely black screenshot warnings without switching to screen capture.
 
 ## Windows Sandbox and DevTools (v0.8.0+)
 
@@ -207,6 +223,7 @@ winapp pack ./MyApp.csproj --configuration Release --arch x64 --output ./dist/My
 | Option | Description |
 |--------|-------------|
 | `--output` | Output path for the MSIX package |
+| `--version` | One-run `Major.Minor.Build.Revision` override (v0.9.0+) |
 | `--manifest` | Path to the AppxManifest.xml file |
 | `--configuration`, `-c` | Project-mode build configuration |
 | `--arch` | Project-mode target architecture |
@@ -215,7 +232,7 @@ winapp pack ./MyApp.csproj --configuration Release --arch x64 --output ./dist/My
 | `--no-restore` | Skip restore in project mode |
 | `--property`, `-p` | Repeatable MSBuild property in `Name=Value` form |
 
-**VS Code command:** WinUI: Create MSIX Package
+**VS Code command:** WinDev: Create MSIX Package
 
 **Example:**
 

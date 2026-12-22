@@ -88,6 +88,7 @@ export const COMMANDS = {
     RUN_SANDBOX: 'windev-helper.runSandbox',
     SANDBOX_STATUS: 'windev-helper.sandboxStatus',
     DEVTOOLS_INSPECT: 'windev-helper.devToolsInspect',
+    DEVTOOLS_SEARCH: 'windev-helper.devToolsSearch',
     DEVTOOLS_SOURCE: 'windev-helper.devToolsSource',
     UNREGISTER_PACKAGE: 'windev-helper.unregisterPackage',
     MANIFEST_ADD_ALIAS: 'windev-helper.manifestAddAlias',
@@ -95,6 +96,7 @@ export const COMMANDS = {
     CREATE_SPARSE_PACKAGE: 'windev-helper.createSparsePackage',
     AZURE_SIGN_PACKAGE: 'windev-helper.azureSignPackage',
     FIND_UI: 'windev-helper.findUi',
+    ASK: 'windev-helper.ask',
     FIND_API: 'windev-helper.findApi',
     // UI Automation commands (v0.3.0+)
     UI_LIST_WINDOWS: 'windev-helper.uiListWindows',

@@ -349,7 +349,8 @@ function registerCommands(context: vscode.ExtensionContext): void {
     context.subscriptions.push(
         vscode.commands.registerCommand(COMMANDS.SANDBOX_STATUS, () => services.packageManager.sandboxStatus()),
         vscode.commands.registerCommand(COMMANDS.DEVTOOLS_INSPECT, () => services.packageManager.inspectDevTools()),
-        vscode.commands.registerCommand(COMMANDS.DEVTOOLS_SOURCE, () => services.packageManager.inspectDevTools(true))
+        vscode.commands.registerCommand(COMMANDS.DEVTOOLS_SEARCH, () => services.packageManager.inspectDevTools('search')),
+        vscode.commands.registerCommand(COMMANDS.DEVTOOLS_SOURCE, () => services.packageManager.inspectDevTools('source'))
     );
 
     registerWorkspaceCommand(COMMANDS.UNREGISTER_PACKAGE, project => services.packageManager.unregisterPackage(project));
@@ -365,6 +366,7 @@ function registerCommands(context: vscode.ExtensionContext): void {
     );
 
     context.subscriptions.push(
+        vscode.commands.registerCommand(COMMANDS.ASK, () => services.packageManager.ask()),
         vscode.commands.registerCommand(COMMANDS.FIND_UI, async () => {
             await services.packageManager.findUi();
         })
